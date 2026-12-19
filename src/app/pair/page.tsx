@@ -13,6 +13,20 @@ interface StatusResponse {
 
 const POLL_MS = 3000;
 
+// One registration at a time, even if the effect runs twice (React dev mode)
+// or a retry overlaps a slow request. Two parallel registrations would leave
+// the browser holding one device's cookie while showing the other's code.
+let registering: Promise<unknown> | null = null;
+function registerOnce(as: string | null) {
+  registering ??= fetchJson<StatusResponse>("/api/devices/register", {
+    method: "POST",
+    body: { as },
+  }).finally(() => {
+    registering = null;
+  });
+  return registering;
+}
+
 export default function PairPage() {
   const [code, setCode] = useState<string | null>(null);
   const [live, setLive] = useState(true);
@@ -34,12 +48,11 @@ export default function PairPage() {
 
     async function tick() {
       let res = await fetchJson<StatusResponse>("/api/devices/status");
-      // New device, or removed by the admin: ask for a fresh code.
+      // New device, or removed by the admin: ask for a fresh code, then read
+      // the status again so the code shown always matches this browser's cookie.
       if (res.ok && res.data.status === "unpaired") {
-        res = await fetchJson<StatusResponse>("/api/devices/register", {
-          method: "POST",
-          body: { as },
-        });
+        await registerOnce(as);
+        res = await fetchJson<StatusResponse>("/api/devices/status");
       }
       if (stopped) return;
 
