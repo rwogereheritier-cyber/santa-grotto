@@ -1,26 +1,109 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* ── Brand tokens (from the approved brand board) ───────────────────────── */
+@theme {
+  --color-snow: #ffffff;
+  --color-marshmallow: #fffbf2;
+  --color-grotto-red: #b11e31;
+  --color-red-soft: #fbe9eb;
+  --color-holly: #166138;
+  --color-holly-soft: #e7f1eb;
+  --color-fairy: #f8ad1e;
+  --color-ink: #2a2a2a;
+  --color-muted: #8c857d;
+  --color-line: #efeae3;
+
+  --radius-card: 24px;
 }
 
+/* next/font sets --font-caveat / --font-rubik on <html>; expose them as the
+   two brand font roles. */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-caveat), "Comic Sans MS", cursive;
+  --font-ui: var(--font-rubik), system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  color-scheme: light;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-snow);
+  color: var(--color-ink);
+  font-family: var(--font-ui);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ── Motion ─────────────────────────────────────────────────────────────── */
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.bulb {
+  animation: twinkle 3.2s ease-in-out infinite;
+}
+
+/* Name sign transition: 200 ms out, 400 ms in with a soft slide. */
+.name-out {
+  opacity: 0;
+  transform: translateY(-0.04em);
+  transition:
+    opacity 200ms ease-in,
+    transform 200ms ease-in;
+}
+.name-in {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 400ms ease-out,
+    transform 400ms ease-out;
+}
+.name-enter {
+  opacity: 0;
+  transform: translateY(0.08em);
+  transition: none;
+}
+
+.toast {
+  animation: toast-in 200ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bulb {
+    animation: none;
+  }
+  .name-out,
+  .name-in,
+  .name-enter {
+    transition: opacity 200ms linear;
+    transform: none;
+  }
+}
+
+/* ── TV screen: no cursor, no scrollbars, no selection ──────────────────── */
+.tv,
+.tv * {
+  cursor: none !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.tv {
+  overflow: hidden;
 }
