@@ -31,15 +31,10 @@ export function NameSign({ value }: { value: SignValue | undefined }) {
   useEffect(() => {
     if (!value || value.key === shownKey) return;
     const timers: ReturnType<typeof setTimeout>[] = [];
-    let raf = 0;
 
     const swapIn = () => {
       setShown(value);
       setPhase("enter");
-      // Two frames so the browser paints the "enter" state before animating.
-      raf = requestAnimationFrame(() => {
-        raf = requestAnimationFrame(() => setPhase("in"));
-      });
     };
 
     if (shownKey === undefined) {
@@ -48,13 +43,19 @@ export function NameSign({ value }: { value: SignValue | undefined }) {
       timers.push(setTimeout(() => setPhase("out"), 0));
       timers.push(setTimeout(swapIn, 200));
     }
-    return () => {
-      timers.forEach(clearTimeout);
-      cancelAnimationFrame(raf);
-    };
+    return () => timers.forEach(clearTimeout);
     // Only react to a new key; `value` is read fresh from the closure.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value?.key, shownKey]);
+
+  // After a swap, wait two frames (so "enter" is painted), then fade/slide in.
+  useEffect(() => {
+    if (phase !== "enter" || shownKey === undefined) return;
+    let raf = requestAnimationFrame(() => {
+      raf = requestAnimationFrame(() => setPhase("in"));
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [phase, shownKey]);
 
   // ── Auto-fit to one line ───────────────────────────────────────────────
   useLayoutEffect(() => {

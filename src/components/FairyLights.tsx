@@ -22,7 +22,9 @@ function onSwag(x0: number, x1: number, t: number) {
   const y = (1 - t) ** 2 * TOP + 2 * (1 - t) * t * cy + t ** 2 * TOP;
   const dx = 2 * (1 - t) * (cx - x0) + 2 * t * (x1 - cx);
   const dy = 2 * (1 - t) * (cy - TOP) + 2 * t * (TOP - cy);
-  return { x, y, angle: (Math.atan2(dy, dx) * 180) / Math.PI };
+  // Rounded so server and browser render identical markup.
+  const r = (n: number) => Math.round(n * 100) / 100;
+  return { x: r(x), y: r(y), angle: r((Math.atan2(dy, dx) * 180) / Math.PI) };
 }
 
 const step = WIDTH / SWAGS;
@@ -54,7 +56,7 @@ export function FairyLights({ className = "" }: { className?: string }) {
       <path d={wire} fill="none" stroke="#3d4a3f" strokeOpacity="0.55" strokeWidth="2.5" />
       {bulbs.map((b, i) => (
         // Hang each bulb straight down from the wire, tilted a little with it.
-        <g key={i} transform={`translate(${b.x} ${b.y}) rotate(${b.angle * 0.35})`}>
+        <g key={i} transform={`translate(${b.x} ${b.y}) rotate(${Math.round(b.angle * 35) / 100})`}>
           <rect x="-4.5" y="-2" width="9" height="9" rx="2" fill="#3d4a3f" fillOpacity="0.7" />
           <g className="bulb" style={{ animationDelay: `${b.delay}s` }}>
             <circle cx="0" cy="20" r="20" fill={b.color} opacity="0.16" />
