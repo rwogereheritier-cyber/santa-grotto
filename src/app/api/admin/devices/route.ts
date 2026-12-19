@@ -11,6 +11,14 @@ export const GET = handle(async (req) => {
   const devices = (await store.listDevices())
     .filter((d) => d.status !== "rejected")
     // Never send token hashes to the browser.
-    .map(({ tokenHash: _omit, ...d }) => ({ ...d, code: formatPairingCode(d.code) }));
+    .map((d) => ({
+      id: d.id,
+      code: formatPairingCode(d.code),
+      label: d.label,
+      role: d.role,
+      status: d.status,
+      lastSeenAt: d.lastSeenAt,
+      createdAt: d.createdAt,
+    }));
   return ok({ devices });
 });
