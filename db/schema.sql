@@ -16,7 +16,8 @@ create table if not exists public.devices (
 
 create table if not exists public.visits (
   id uuid primary key default gen_random_uuid(),
-  name text not null check (char_length(name) between 1 and 24),
+  name text not null check (char_length(name) between 1 and 24), -- legacy: names joined "A, B & C", cut to 24 chars with "…"
+  names text[] not null constraint visits_names_count check (array_length(names, 1) between 1 and 6),
   day date not null default (now() at time zone 'Asia/Dubai')::date,
   created_at timestamptz not null default now(),
   shown_at timestamptz not null default now(),

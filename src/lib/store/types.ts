@@ -14,7 +14,8 @@ export interface Device {
 
 export interface Visit {
   id: string; // uuid
-  name: string; // child's name(s), max 24 chars
+  names: string[]; // the group: 1–6 people, each 1–18 chars
+  name: string; // legacy: names joined "A, B & C" (max 24 chars)
   createdAt: string; // ISO
   shownAt: string; // ISO; the "current" visit = max(shownAt) today
   day: string; // 'YYYY-MM-DD' in Asia/Dubai
@@ -23,7 +24,7 @@ export interface Visit {
 
 export interface Store {
   // visits
-  addVisit(name: string): Promise<Visit>;
+  addVisit(names: string[]): Promise<Visit>; // names already cleaned
   listToday(): Promise<Visit[]>; // newest first, not deleted
   getCurrent(): Promise<Visit | null>; // today's max(shownAt), not deleted
   showAgain(id: string): Promise<Visit>; // sets shownAt = now

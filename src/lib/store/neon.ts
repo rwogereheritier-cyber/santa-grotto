@@ -1,6 +1,7 @@
 import "server-only";
 import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 import { generateDeviceSecret, generatePairingCode, hashSecret } from "@/lib/pairing";
+import { legacyName } from "@/lib/names";
 import { dubaiDay } from "@/lib/time";
 import { NotFoundError, type Device, type DeviceRole, type Store, type Visit } from "./types";
 
@@ -31,6 +32,7 @@ const isoOrNull = (v: unknown) => (v == null ? null : iso(v));
 function toVisit(r: Row): Visit {
   return {
     id: r.id as string,
+    names: (r.names as string[] | null) ?? [r.name as string],
     name: r.name as string,
     createdAt: iso(r.created_at),
     shownAt: iso(r.shown_at),
@@ -57,16 +59,16 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (id: string) => UUID.test(id);
 
 // clock_timestamp() (not now()) so two quick actions never share a timestamp.
-const VISIT_COLS = "id, name, day::text as day, created_at, shown_at, deleted";
+const VISIT_COLS = "id, names, name, day::text as day, created_at, shown_at, deleted";
 const DEVICE_COLS = "id, code, label, role, status, token_hash, last_seen_at, created_at";
 
 export const neonStore: Store = {
-  async addVisit(name) {
+  async addVisit(names) {
     const rows = await sql().query(
-      `insert into visits (name, day, created_at, shown_at)
-       values ($1, $2::date, clock_timestamp(), clock_timestamp())
+      `insert into visits (names, name, day, created_at, shown_at)
+       values ($1::text[], $2, $3::date, clock_timestamp(), clock_timestamp())
        returning ${VISIT_COLS}`,
-      [name, dubaiDay()],
+      [names, legacyName(names), dubaiDay()],
     );
     return toVisit(rows[0]);
   },

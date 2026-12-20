@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { generateDeviceSecret, generatePairingCode, hashSecret } from "@/lib/pairing";
+import { legacyName } from "@/lib/names";
 import { dubaiDay } from "@/lib/time";
 import { NotFoundError, type Device, type DeviceRole, type Store, type Visit } from "./types";
 
@@ -24,7 +25,8 @@ function load(): State {
       visits?: Visit[];
       devices?: Device[];
     };
-    for (const v of raw.visits ?? []) state.visits.set(v.id, v);
+    // Rows saved before groups existed have only `name`.
+    for (const v of raw.visits ?? []) state.visits.set(v.id, { ...v, names: v.names ?? [v.name] });
     for (const d of raw.devices ?? []) state.devices.set(d.id, d);
   } catch {
     // No file yet, or unreadable: start empty.
@@ -71,11 +73,12 @@ function nowIso(): string {
 }
 
 export const memoryStore: Store = {
-  async addVisit(name) {
+  async addVisit(names) {
     const now = nowIso();
     const visit: Visit = {
       id: randomUUID(),
-      name,
+      names: [...names],
+      name: legacyName(names),
       createdAt: now,
       shownAt: now,
       day: dubaiDay(),
