@@ -43,3 +43,6 @@ next-env.d.ts
 
 # local data store (Phase A)
 /.data/
+
+.vercel
+.env*
