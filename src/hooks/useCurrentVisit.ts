@@ -6,65 +6,78 @@ import { dubaiDay } from "@/lib/time";
 
 export interface CurrentVisit {
   id: string;
-  name: string;
+  names: string[];
   shownAt: string;
 }
 
-interface CurrentResponse {
-  ok: true;
+export interface NiceListRow {
+  name: string;
+  latest: boolean; // part of the group on screen now (shown in red)
+}
+
+export interface TvData {
   current: CurrentVisit | null;
+  todayCount: number; // people today
+  recent: NiceListRow[]; // up to 6 people
+}
+
+interface CurrentResponse extends TvData {
+  ok: true;
   serverTime: string;
 }
 
-const CACHE_KEY = "grotto:current";
+const CACHE_KEY = "grotto:tv:v2";
 const POLL_MS = 2000;
+const EMPTY: TvData = { current: null, todayCount: 0, recent: [] };
 
-function readCache(): CurrentVisit | null | undefined {
+function readCache(): TvData | undefined {
   try {
     const raw = localStorage.getItem(CACHE_KEY);
     if (!raw) return undefined;
-    const saved = JSON.parse(raw) as { day: string; current: CurrentVisit | null };
-    // Yesterday's name is not today's name.
-    return saved.day === dubaiDay() ? saved.current : undefined;
+    const saved = JSON.parse(raw) as { day: string; data: TvData };
+    // Yesterday's names are not today's names.
+    return saved.day === dubaiDay() && Array.isArray(saved.data?.recent) ? saved.data : undefined;
   } catch {
     return undefined;
   }
 }
 
-function writeCache(current: CurrentVisit | null) {
+function writeCache(data: TvData) {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ day: dubaiDay(), current }));
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ day: dubaiDay(), data }));
   } catch {
     // Storage full or blocked: not worth breaking the TV over.
   }
 }
 
 /**
- * Polls the current name for the TV.
- * - `current`: undefined until we know anything, then a visit or null.
+ * Polls what the TV shows, every 2 s.
+ * - `data`: undefined until we know anything, then the last good answer.
  * - `live`: false while the server can't be reached (show the amber dot).
- * On failure it keeps the last good name and backs off; it never throws.
+ * - `clockSkew`: server time minus this device's time, in ms.
+ * On failure it keeps the last good data and backs off; it never throws.
  */
 export function useCurrentVisit() {
-  const [current, setCurrent] = useState<CurrentVisit | null | undefined>(undefined);
+  const [data, setData] = useState<TvData | undefined>(undefined);
   const [live, setLive] = useState(true);
+  const [clockSkew, setClockSkew] = useState(0);
 
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
-    let lastKey: string | undefined;
+    let lastJson: string | undefined;
 
-    const apply = (next: CurrentVisit | null) => {
-      const key = next ? `${next.id}|${next.shownAt}|${next.name}` : "none";
-      if (key === lastKey) return;
-      lastKey = key;
-      setCurrent(next);
+    const apply = (next: TvData) => {
+      const json = JSON.stringify(next);
+      if (json === lastJson) return; // nothing changed: no re-render
+      lastJson = json;
+      setData(next);
     };
 
-    // Show the last good name straight away, before the network answers.
+    // Show the last good data straight away, before the network answers.
     const cached = readCache();
-    if (cached !== undefined) timer = setTimeout(() => apply(cached), 0);
+    if (cached) timer = setTimeout(() => apply(cached), 0);
 
     const schedule = (ms: number) => {
       clearTimeout(timer);
@@ -78,8 +91,16 @@ export function useCurrentVisit() {
       if (res.ok) {
         failures = 0;
         setLive(true);
-        apply(res.data.current);
-        writeCache(res.data.current);
+        const { current, todayCount, recent, serverTime } = res.data;
+        const next: TvData = {
+          current: current ?? null,
+          todayCount: Number(todayCount) || 0,
+          recent: Array.isArray(recent) ? recent : [],
+        };
+        const skew = Date.parse(serverTime) - Date.now();
+        if (Number.isFinite(skew)) setClockSkew(skew);
+        apply(next);
+        writeCache(next);
         schedule(POLL_MS);
         return;
       }
@@ -89,7 +110,7 @@ export function useCurrentVisit() {
       failures += 1;
       setLive(false);
       // First load with no network and no cache: show "Santa is getting ready…".
-      if (lastKey === undefined) apply(null);
+      if (lastJson === undefined) apply(EMPTY);
       schedule(backoffMs(failures));
     }
 
@@ -104,5 +125,5 @@ export function useCurrentVisit() {
     };
   }, []);
 
-  return { current, live };
+  return { data, live, clockSkew };
 }

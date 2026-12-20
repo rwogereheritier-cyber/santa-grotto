@@ -4,6 +4,7 @@ import { Monitor, Tablet } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { StatusDot } from "@/components/StatusDot";
 import { fetchJson } from "@/lib/fetchJson";
+import { joinNames } from "@/lib/names";
 import type { Device, DeviceRole, Visit } from "@/lib/store/types";
 
 type PublicDevice = Omit<Device, "tokenHash">;
@@ -159,7 +160,7 @@ export function AdminDashboard() {
           ) : (
             visits.map((v) => (
               <div key={v.id} className="flex items-center gap-3 px-5 py-3">
-                <span className="min-w-0 flex-1 truncate font-medium text-ink">{v.name}</span>
+                <span className="min-w-0 flex-1 font-medium text-ink">{joinNames(v.names ?? [v.name])}</span>
                 {v.id === currentId && (
                   <span className="rounded-full bg-red-soft px-2.5 py-1 text-xs font-medium text-grotto-red">
                     On screen

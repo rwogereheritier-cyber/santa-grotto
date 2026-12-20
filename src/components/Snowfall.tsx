@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-const FLAKES = 55; // ≤ 60, low CPU
+const FLAKES = 60; // ≤ 65, low CPU
 
 interface Flake {
   x: number;
@@ -37,7 +37,7 @@ export function Snowfall({ className = "" }: { className?: string }) {
       speed: (14 + Math.random() * 22) * scale, // px per second
       drift: (6 + Math.random() * 14) * scale,
       phase: Math.random() * Math.PI * 2,
-      alpha: 0.25 + Math.random() * 0.35,
+      alpha: 0.45 + Math.random() * 0.4,
     });
 
     const resize = () => {
@@ -63,7 +63,7 @@ export function Snowfall({ className = "" }: { className?: string }) {
         if (f.y - f.r > h) Object.assign(f, makeFlake(false));
         ctx.beginPath();
         ctx.arc(x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(150, 170, 192, ${f.alpha})`;
+        ctx.fillStyle = `rgba(255, 255, 255, ${f.alpha})`;
         ctx.fill();
       }
       raf = requestAnimationFrame(frame);

@@ -1,23 +1,60 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { BrandImage } from "@/components/BrandImage";
-import { FairyLights } from "@/components/FairyLights";
-import { NameSign, type SignValue } from "@/components/NameSign";
+import { useEffect, useRef, useState } from "react";
+import { preload } from "react-dom";
 import { Snowfall } from "@/components/Snowfall";
 import { StatusDot } from "@/components/StatusDot";
+import { NiceBadge } from "@/components/tv/NiceBadge";
+import { NiceListScene } from "@/components/tv/NiceListScene";
+import { WelcomeScene } from "@/components/tv/WelcomeScene";
 import { useCurrentVisit } from "@/hooks/useCurrentVisit";
 import { msUntilNextDubai5am } from "@/lib/time";
 
-export default function DisplayPage() {
-  const { current, live } = useCurrentVisit();
+const WELCOME_MS = 20_000; // the welcome sign stays this long per arrival
+const FRESH_MS = 4_000; // a shownAt this recent is a new arrival (covers poll delay)
 
-  const sign: SignValue | undefined =
-    current === undefined
-      ? undefined
-      : current === null
-        ? { key: "empty", name: null }
-        : { key: `${current.id}|${current.shownAt}`, name: current.name };
+type Scene = "welcome" | "list";
+
+export default function DisplayPage() {
+  preload("/img/tv-village.webp", { as: "image", fetchPriority: "high" });
+  preload("/img/tv-nice-list.webp", { as: "image", fetchPriority: "high" });
+
+  const { data, live, clockSkew } = useCurrentVisit();
+  const [scene, setScene] = useState<Scene>("list");
+  const [arrival, setArrival] = useState(0);
+  const skew = useRef(0);
+
+  useEffect(() => {
+    skew.current = clockSkew;
+  }, [clockSkew]);
+
+  // A new group (or "Show again") → welcome sign for 20 s, then the Nice List.
+  // On first load, a group shown less than 20 s ago gets the rest of its 20 s.
+  const current = data?.current ?? null;
+  const arrivalKey = current ? `${current.id}|${current.shownAt}` : null;
+  useEffect(() => {
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    if (current) {
+      const age = Date.now() + skew.current - Date.parse(current.shownAt);
+      const remaining = age < FRESH_MS ? WELCOME_MS : WELCOME_MS - age;
+      if (remaining > 0) {
+        timers.push(
+          setTimeout(() => {
+            setScene("welcome");
+            setArrival((a) => a + 1);
+          }, 0),
+        );
+        timers.push(setTimeout(() => setScene("list"), remaining));
+      } else {
+        timers.push(setTimeout(() => setScene("list"), 0));
+      }
+    } else {
+      timers.push(setTimeout(() => setScene("list"), 0));
+    }
+    return () => timers.forEach(clearTimeout);
+    // Only a new arrival restarts the timing; `current` is read from the same render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arrivalKey]);
 
   // Reload once a day at 05:00 Dubai time to clear any memory leaks.
   useEffect(() => {
@@ -25,45 +62,30 @@ export default function DisplayPage() {
     return () => clearTimeout(t);
   }, []);
 
+  const welcome = scene === "welcome" && current !== null;
+  const todayCount = data?.todayCount ?? 0;
+
   return (
-    <main
-      className="tv fixed inset-0 bg-gradient-to-b from-snow from-55% to-marshmallow"
-      style={{ ["--u" as string]: "min(1vw, 1.7778vh)" }}
-    >
-      <Snowfall className="absolute inset-0" />
-
-      <FairyLights className="absolute inset-x-0 top-0" />
-
-      {/* Santa top-right, below the lights; holly bottom-left. */}
+    <main className="tv fixed inset-0 flex items-center justify-center bg-marshmallow">
+      {/* A 16:9 stage, as large as fits; everything inside is sized in cqw. */}
       <div
-        className="absolute"
-        style={{ top: "calc(var(--u) * 9)", right: "calc(var(--u) * 4)", width: "calc(var(--u) * 17)", height: "calc(var(--u) * 17)" }}
+        data-stage
+        className="relative overflow-hidden bg-marshmallow"
+        style={{ width: "min(100vw, 177.7778vh)", aspectRatio: "16 / 9", containerType: "size" }}
       >
-        <BrandImage kind="santa" className="h-full w-full" />
-      </div>
+        <div className={`scene ${welcome ? "scene-on" : "scene-off"}`} data-scene="welcome" aria-hidden={!welcome}>
+          {current && <WelcomeScene names={current.names} arrival={arrival} />}
+        </div>
+        <div className={`scene ${welcome ? "scene-off" : "scene-on"}`} data-scene="list" aria-hidden={welcome}>
+          <NiceListScene rows={data?.recent ?? []} todayCount={todayCount} arrival={arrival} />
+        </div>
 
-      <div
-        className="absolute"
-        style={{ bottom: "calc(var(--u) * 3)", left: "calc(var(--u) * 3)", width: "calc(var(--u) * 15)", height: "calc(var(--u) * 15)" }}
-      >
-        <BrandImage kind="holly" className="h-full w-full" />
-      </div>
+        {todayCount > 0 && <NiceBadge count={todayCount} top={welcome ? "6.9cqw" : "1.1cqw"} />}
 
-      <div className="absolute inset-0 flex flex-col items-center justify-center" style={{ padding: "0 calc(var(--u) * 6)" }}>
-        <p
-          className="font-bold uppercase text-holly"
-          style={{ fontSize: "calc(var(--u) * 2.4)", letterSpacing: "0.32em", marginRight: "-0.32em" }}
-        >
-          Welcome to Santa&apos;s Grotto
-        </p>
-        <NameSign value={sign} />
-        <div
-          className="rounded-full bg-fairy"
-          style={{ width: "calc(var(--u) * 10)", height: "calc(var(--u) * 0.6)" }}
-        />
-      </div>
+        <Snowfall className="absolute inset-0 z-20" />
 
-      {!live && <StatusDot live={false} className="absolute bottom-3 right-3 opacity-80" />}
+        {!live && <StatusDot live={false} className="absolute bottom-3 right-3 z-30 opacity-80" />}
+      </div>
 
       <FullscreenCorner />
     </main>
@@ -92,7 +114,7 @@ function FullscreenCorner() {
       type="button"
       aria-label="Toggle fullscreen"
       onPointerDown={onTap}
-      className="absolute left-0 top-0 h-28 w-28 opacity-0"
+      className="absolute left-0 top-0 z-40 h-28 w-28 opacity-0"
     />
   );
 }

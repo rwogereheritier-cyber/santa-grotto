@@ -1,24 +1,42 @@
 "use client";
 
-import { RotateCcw, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { BrandImage } from "@/components/BrandImage";
+import { Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { SafeImage } from "@/components/SafeImage";
 import { StatusDot } from "@/components/StatusDot";
 import { Toast, type ToastMessage } from "@/components/Toast";
 import { useTodayVisits } from "@/hooks/useTodayVisits";
 import { fetchJson, handleAuthFailure } from "@/lib/fetchJson";
+import { cleanNames, GROUP_MAX, joinNames, NAME_MAX } from "@/lib/names";
 import type { Visit } from "@/lib/store/types";
-import { cleanName, NAME_MAX } from "@/lib/validate";
+
+// Staff screen. Wording rule: no "Nice List" anywhere on this page.
 
 const SEND_ERROR = "Couldn't send. Check Wi-Fi and try again.";
+const SENT = "Sent to Santa's screen";
+
+interface Row {
+  id: number;
+  value: string;
+}
 
 export default function EntryPage() {
   const { visits, currentId, live, refresh } = useTodayVisits();
-  const [name, setName] = useState("");
+  const nextId = useRef(1);
+  const newRow = (): Row => ({ id: nextId.current++, value: "" });
+  const [rows, setRows] = useState<Row[]>([{ id: 0, value: "" }]);
   const [sending, setSending] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
   const toastId = useRef(0);
+  const inputs = useRef(new Map<number, HTMLInputElement>());
+  const focusNext = useRef<number | null>(null);
+
+  // Focus a row after it has rendered (new row, row removed, form reset).
+  useEffect(() => {
+    if (focusNext.current === null) return;
+    inputs.current.get(focusNext.current)?.focus();
+    focusNext.current = null;
+  }, [rows]);
 
   // Hide the toast after 2 s.
   useEffect(() => {
@@ -30,31 +48,58 @@ export default function EntryPage() {
   const showToast = (kind: ToastMessage["kind"], text: string) =>
     setToast({ id: ++toastId.current, kind, text });
 
+  const setValue = (id: number, value: string) =>
+    setRows((rs) => rs.map((r) => (r.id === id ? { ...r, value } : r)));
+
+  function addRow() {
+    if (rows.length >= GROUP_MAX) return;
+    const row = newRow();
+    focusNext.current = row.id;
+    setRows((rs) => [...rs, row]);
+  }
+
+  function removeRow(id: number) {
+    const index = rows.findIndex((r) => r.id === id);
+    focusNext.current = rows[Math.max(0, index - 1)]?.id ?? null;
+    setRows((rs) => rs.filter((r) => r.id !== id));
+  }
+
+  // Enter moves to the next row; in the last row it submits (default form behaviour).
+  function onKeyDown(e: KeyboardEvent<HTMLInputElement>, index: number) {
+    if (e.key !== "Enter" || index === rows.length - 1) return;
+    e.preventDefault();
+    inputs.current.get(rows[index + 1].id)?.focus();
+  }
+
+  const typed = rows.some((r) => r.value.trim());
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    const clean = cleanName(name);
-    if (!clean || sending) {
-      inputRef.current?.focus();
+    if (sending) return;
+    const result = cleanNames(rows.map((r) => r.value));
+    if (!result.ok) {
+      inputs.current.get(rows[0].id)?.focus();
       return;
     }
     setSending(true);
-    const res = await fetchJson("/api/visits", { method: "POST", body: { name: clean } });
+    const res = await fetchJson("/api/visits", { method: "POST", body: { names: result.names } });
     setSending(false);
     if (res.ok) {
-      showToast("success", `${clean} is on Santa's screen`);
-      setName("");
+      showToast("success", SENT);
+      const row = newRow();
+      focusNext.current = row.id;
+      setRows([row]);
       refresh();
     } else if (!handleAuthFailure(res.status)) {
-      // Keep the typed name so staff can just tap again.
+      // Keep every typed name so staff can just tap again.
       showToast("error", res.status === 400 ? res.error : SEND_ERROR);
     }
-    inputRef.current?.focus();
   }
 
   async function showAgain(v: Visit) {
     const res = await fetchJson(`/api/visits/${v.id}/show`, { method: "POST" });
     if (res.ok) {
-      showToast("success", `${v.name} is on Santa's screen`);
+      showToast("success", SENT);
       refresh();
     } else if (!handleAuthFailure(res.status)) {
       showToast("error", SEND_ERROR);
@@ -67,53 +112,98 @@ export default function EntryPage() {
     else if (!handleAuthFailure(res.status)) showToast("error", SEND_ERROR);
   }
 
+  const people = visits?.reduce((sum, v) => sum + v.names.length, 0) ?? 0;
+
   return (
     <main className="min-h-dvh bg-snow">
-      <StatusDot live={live} withLabel className="fixed right-5 top-5" />
+      <div className="mx-auto flex max-w-[560px] flex-col px-5 pb-16 pt-6">
+        {/* Header: elf on the left, title in the white area on the right. */}
+        <header className="relative aspect-[3/2] overflow-hidden rounded-[24px] bg-marshmallow">
+          <SafeImage src="/img/ipad-hero.webp" className="absolute inset-0 h-full w-full object-cover" priority />
+          <StatusDot live={live} withLabel className="absolute right-4 top-4" />
+          <div className="absolute inset-y-0 right-0 flex w-[46%] flex-col justify-center pr-6">
+            <p className="text-[11px] font-bold uppercase tracking-[0.28em] text-holly">Santa&apos;s Grotto</p>
+            <h1 className="mt-2 font-display text-[34px] font-semibold leading-[1.1] text-grotto-red">
+              Who&apos;s visiting Santa?
+            </h1>
+          </div>
+        </header>
 
-      <div className="mx-auto flex max-w-[480px] flex-col px-6 pb-16 pt-12">
-        <p className="text-center text-xs font-medium uppercase tracking-[0.3em] text-muted">Ski Dubai</p>
+        <form onSubmit={onSubmit} className="mt-6 flex flex-col gap-3">
+          <ol className="flex flex-col gap-3">
+            {rows.map((row, i) => (
+              <li key={row.id} className="flex items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-holly-soft font-display text-lg font-semibold text-holly"
+                >
+                  {i + 1}
+                </span>
+                <label htmlFor={`name-${row.id}`} className="sr-only">
+                  Name {i + 1}
+                </label>
+                <input
+                  id={`name-${row.id}`}
+                  ref={(el) => {
+                    if (el) inputs.current.set(row.id, el);
+                    else inputs.current.delete(row.id);
+                  }}
+                  value={row.value}
+                  onChange={(e) => setValue(row.id, e.target.value)}
+                  onKeyDown={(e) => onKeyDown(e, i)}
+                  placeholder={i === 0 ? "Name" : "Another name"}
+                  autoFocus={i === 0}
+                  maxLength={NAME_MAX}
+                  autoCapitalize="words"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint={i === rows.length - 1 ? "send" : "next"}
+                  className="h-14 min-w-0 flex-1 rounded-full border-2 border-line bg-snow px-5 font-display text-[21px] font-medium text-ink outline-none transition-colors placeholder:text-muted/70 focus:border-grotto-red"
+                />
+                {i > 0 ? (
+                  <button
+                    type="button"
+                    aria-label={`Remove name ${i + 1}`}
+                    onClick={() => removeRow(row.id)}
+                    className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-muted active:bg-line"
+                  >
+                    <X size={22} strokeWidth={2} />
+                  </button>
+                ) : (
+                  <span className="w-14 shrink-0" aria-hidden="true" />
+                )}
+              </li>
+            ))}
+          </ol>
 
-        <div className="mt-6 flex items-center justify-center gap-4">
-          <BrandImage kind="santa" className="h-16 w-16" />
-          <h1 className="font-display text-[52px] leading-none text-grotto-red">Santa&apos;s Grotto</h1>
-          <BrandImage kind="holly" className="h-16 w-16" />
-        </div>
+          <button
+            type="button"
+            onClick={addRow}
+            disabled={rows.length >= GROUP_MAX}
+            className="flex h-14 items-center gap-2 self-start rounded-full pl-2 pr-4 font-medium text-holly disabled:opacity-40"
+          >
+            <Plus size={20} strokeWidth={2} />
+            {rows.length >= GROUP_MAX ? `Up to ${GROUP_MAX} names` : "Add another name"}
+          </button>
 
-        <p className="mt-4 text-center text-base text-muted">Type the child&apos;s name for Santa&apos;s screen.</p>
-
-        <form onSubmit={onSubmit} className="mt-8 flex flex-col gap-3">
-          <label htmlFor="child-name" className="sr-only">
-            Child&apos;s name
-          </label>
-          <input
-            id="child-name"
-            ref={inputRef}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Child's name"
-            autoFocus
-            maxLength={NAME_MAX}
-            autoCapitalize="words"
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck={false}
-            enterKeyHint="send"
-            className="h-16 w-full rounded-[24px] border-2 border-line bg-snow px-5 text-center text-[22px] font-bold text-ink outline-none transition-colors placeholder:font-medium placeholder:text-muted/70 focus:border-grotto-red"
-          />
           <button
             type="submit"
-            disabled={sending || !name.trim()}
-            className="h-14 w-full rounded-full bg-grotto-red text-lg font-medium text-white transition-opacity active:opacity-85 disabled:opacity-40"
+            disabled={sending || !typed}
+            className="h-16 w-full rounded-full bg-grotto-red font-display text-xl font-semibold text-white transition-opacity active:opacity-85 disabled:opacity-40"
           >
-            {sending ? "Sending…" : "Add name"}
+            {sending ? "Sending…" : "Send to Santa's screen"}
           </button>
         </form>
 
         <section className="mt-12">
           <div className="mb-3 flex items-baseline justify-between px-1">
             <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-holly">Today</h2>
-            {visits && visits.length > 0 && <span className="text-sm text-muted">{visits.length}</span>}
+            {people > 0 && (
+              <span className="text-sm text-muted">
+                {people} {people === 1 ? "name" : "names"}
+              </span>
+            )}
           </div>
 
           {visits === null ? (
@@ -154,6 +244,7 @@ function VisitRow({
 }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const label = joinNames(visit.names);
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -165,7 +256,7 @@ function VisitRow({
   if (confirming) {
     return (
       <li className="flex items-center gap-2 bg-red-soft py-2 pl-5 pr-2">
-        <span className="min-w-0 flex-1 truncate font-medium text-ink">Remove {visit.name}?</span>
+        <span className="min-w-0 flex-1 truncate font-medium text-ink">Remove {label}?</span>
         <button
           type="button"
           onClick={() => setConfirming(false)}
@@ -187,8 +278,8 @@ function VisitRow({
 
   return (
     <li className="flex items-center gap-2 py-2 pl-5 pr-2">
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
-        <span className="truncate text-lg font-medium text-ink">{visit.name}</span>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1 py-2">
+        <span className="font-display text-lg font-medium leading-snug text-ink">{label}</span>
         {onScreen && (
           <span className="shrink-0 rounded-full bg-red-soft px-2.5 py-1 text-xs font-medium text-grotto-red">
             On screen
@@ -208,7 +299,7 @@ function VisitRow({
       )}
       <button
         type="button"
-        aria-label={`Remove ${visit.name}`}
+        aria-label={`Remove ${label}`}
         onClick={() => setConfirming(true)}
         className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-muted"
       >

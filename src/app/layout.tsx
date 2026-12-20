@@ -1,10 +1,18 @@
 import type { Metadata, Viewport } from "next";
-import { Caveat_Brush, Rubik } from "next/font/google";
+import { Caveat, Fredoka, Rubik } from "next/font/google";
 import "./globals.css";
 
-const caveat = Caveat_Brush({
+// Fredoka: names, titles, buttons. Caveat: only the "Santa's Nice List" heading.
+const fredoka = Fredoka({
+  variable: "--font-fredoka",
+  weight: ["500", "600"],
+  subsets: ["latin"],
+  display: "swap",
+});
+
+const caveat = Caveat({
   variable: "--font-caveat",
-  weight: "400",
+  weight: "700",
   subsets: ["latin"],
   display: "swap",
 });
@@ -30,7 +38,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${caveat.variable} ${rubik.variable} h-full antialiased`}>
+    <html lang="en" className={`${fredoka.variable} ${caveat.variable} ${rubik.variable} h-full antialiased`}>
       <body className="min-h-full font-ui">{children}</body>
     </html>
   );

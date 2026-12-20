@@ -16,10 +16,11 @@
   --radius-card: 24px;
 }
 
-/* next/font sets --font-caveat / --font-rubik on <html>; expose them as the
-   two brand font roles. */
+/* next/font sets --font-fredoka / --font-caveat / --font-rubik on <html>;
+   expose them as the brand font roles. */
 @theme inline {
-  --font-display: var(--font-caveat), "Comic Sans MS", cursive;
+  --font-display: var(--font-fredoka), "Trebuchet MS", sans-serif;
+  --font-script: var(--font-caveat), "Comic Sans MS", cursive;
   --font-ui: var(--font-rubik), system-ui, sans-serif;
 }
 
@@ -60,40 +61,138 @@ body {
   animation: twinkle 3.2s ease-in-out infinite;
 }
 
-/* Name sign transition: 200 ms out, 400 ms in with a soft slide. */
-.name-out {
-  opacity: 0;
-  transform: translateY(-0.04em);
-  transition:
-    opacity 200ms ease-in,
-    transform 200ms ease-in;
-}
-.name-in {
-  opacity: 1;
-  transform: translateY(0);
-  transition:
-    opacity 400ms ease-out,
-    transform 400ms ease-out;
-}
-.name-enter {
-  opacity: 0;
-  transform: translateY(0.08em);
-  transition: none;
-}
-
 .toast {
   animation: toast-in 200ms ease-out both;
 }
 
+/* ── TV scenes ──────────────────────────────────────────────────────────── */
+.scene {
+  position: absolute;
+  inset: 0;
+  transition: opacity 900ms ease-in-out;
+}
+.scene-on {
+  opacity: 1;
+}
+.scene-off {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@keyframes elf-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1deg);
+  }
+  50% {
+    transform: translateY(-0.7cqw) rotate(1deg);
+  }
+}
+.elf-bob {
+  animation: elf-bob 3.4s ease-in-out infinite;
+}
+
+/* Names on the sign: soft fade and rise on each arrival. */
+@keyframes names-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.12em) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.sign-names > div {
+  animation: names-in 600ms 200ms ease-out both;
+}
+
+/* "NICE ✓ LIST" stamp: slams down, settles at an angle. */
+@keyframes stamp-in {
+  0% {
+    opacity: 0;
+    transform: scale(2.4) rotate(-8deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(0.9) rotate(14deg);
+  }
+  80% {
+    transform: scale(1.04) rotate(11deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(12deg);
+  }
+}
+.stamp {
+  animation: stamp-in 520ms 900ms cubic-bezier(0.3, 0.7, 0.4, 1) both;
+}
+
+/* Sparkle burst: four-point stars flying out from the sign. */
+@keyframes sparkle {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1) rotate(90deg);
+  }
+}
+.sparkle {
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  animation: sparkle 1.4s ease-out both;
+}
+
+/* Nice List rows appear as if being written, left to right. */
+@keyframes write-in {
+  from {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0.4;
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+}
+.write-in {
+  animation: write-in 700ms ease-out both;
+}
+
+@keyframes badge-pulse {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.badge-pulse {
+  animation: badge-pulse 700ms ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .bulb {
+  .bulb,
+  .elf-bob,
+  .sparkle {
     animation: none;
   }
-  .name-out,
-  .name-in,
-  .name-enter {
-    transition: opacity 200ms linear;
-    transform: none;
+  .sparkle {
+    opacity: 0;
+  }
+  .sign-names > div,
+  .stamp,
+  .write-in,
+  .badge-pulse {
+    animation-duration: 1ms;
+    animation-delay: 0ms;
   }
 }
 
