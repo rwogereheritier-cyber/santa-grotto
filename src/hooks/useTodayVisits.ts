@@ -8,6 +8,7 @@ interface TodayResponse {
   ok: true;
   visits: Visit[];
   currentId: string | null;
+  serverTime: string;
 }
 
 const POLL_MS = 3000;
@@ -16,6 +17,9 @@ const POLL_MS = 3000;
 export function useTodayVisits() {
   const [visits, setVisits] = useState<Visit[] | null>(null);
   const [currentId, setCurrentId] = useState<string | null>(null);
+  // The server's clock at the last good poll: the recent window is measured
+  // against it, so a wrong iPad clock can't hide or keep names.
+  const [now, setNow] = useState<number | null>(null);
   const [live, setLive] = useState(true);
   const refreshRef = useRef<() => void>(() => {});
 
@@ -38,6 +42,7 @@ export function useTodayVisits() {
         setLive(true);
         setVisits(res.data.visits);
         setCurrentId(res.data.currentId);
+        setNow(Date.parse(res.data.serverTime) || Date.now());
         schedule(POLL_MS);
         return;
       }
@@ -61,5 +66,5 @@ export function useTodayVisits() {
 
   const refresh = useCallback(() => refreshRef.current(), []);
 
-  return { visits, currentId, live, refresh };
+  return { visits, currentId, now, live, refresh };
 }

@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { generateDeviceSecret, generatePairingCode, hashSecret } from "@/lib/pairing";
 import { legacyName } from "@/lib/names";
-import { dubaiDay } from "@/lib/time";
+import { daysBefore, dubaiDay } from "@/lib/time";
 import { NotFoundError, type Device, type DeviceRole, type Store, type Visit } from "./types";
 
 // Phase A store: in-process Maps, mirrored to .data/store.json so data
@@ -16,18 +16,21 @@ const DATA_FILE = path.join(DATA_DIR, "store.json");
 interface State {
   visits: Map<string, Visit>;
   devices: Map<string, Device>;
+  dailyStats: Map<string, number>; // day → people
 }
 
 function load(): State {
-  const state: State = { visits: new Map(), devices: new Map() };
+  const state: State = { visits: new Map(), devices: new Map(), dailyStats: new Map() };
   try {
     const raw = JSON.parse(readFileSync(DATA_FILE, "utf8")) as {
       visits?: Visit[];
       devices?: Device[];
+      dailyStats?: Record<string, number>;
     };
     // Rows saved before groups existed have only `name`.
     for (const v of raw.visits ?? []) state.visits.set(v.id, { ...v, names: v.names ?? [v.name] });
     for (const d of raw.devices ?? []) state.devices.set(d.id, d);
+    for (const [day, n] of Object.entries(raw.dailyStats ?? {})) state.dailyStats.set(day, n);
   } catch {
     // No file yet, or unreadable: start empty.
   }
@@ -37,6 +40,7 @@ function load(): State {
 // Keep one copy across hot reloads in development.
 const g = globalThis as unknown as { __grottoMemoryState?: State };
 const state: State = (g.__grottoMemoryState ??= load());
+state.dailyStats ??= new Map(); // a hot-reloaded state from before retention existed
 
 function persist() {
   try {
@@ -45,7 +49,11 @@ function persist() {
     writeFileSync(
       tmp,
       JSON.stringify(
-        { visits: [...state.visits.values()], devices: [...state.devices.values()] },
+        {
+          visits: [...state.visits.values()],
+          devices: [...state.devices.values()],
+          dailyStats: Object.fromEntries(state.dailyStats),
+        },
         null,
         2,
       ),
@@ -169,5 +177,38 @@ export const memoryStore: Store = {
     if (!device) return;
     device.lastSeenAt = new Date().toISOString();
     persist();
+  },
+
+  async runCleanup() {
+    const today = dubaiDay();
+    const totals = new Map<string, number>();
+    let visitsDeleted = 0;
+    for (const v of [...state.visits.values()]) {
+      if (v.day >= today) continue;
+      if (!v.deleted) totals.set(v.day, (totals.get(v.day) ?? 0) + v.names.length);
+      state.visits.delete(v.id);
+      visitsDeleted++;
+    }
+    for (const [day, n] of totals) state.dailyStats.set(day, n);
+
+    const cutoff = Date.now() - 24 * 60 * 60_000;
+    let devicesDeleted = 0;
+    for (const d of [...state.devices.values()]) {
+      if (d.status !== "approved" && Date.parse(d.createdAt) < cutoff) {
+        state.devices.delete(d.id);
+        devicesDeleted++;
+      }
+    }
+    persist();
+    return { daysSaved: totals.size, visitsDeleted, devicesDeleted };
+  },
+
+  async listDailyTotals(count) {
+    const today = dubaiDay();
+    return daysBefore(today, count).map((day) => {
+      let people = state.dailyStats.get(day) ?? 0;
+      for (const v of state.visits.values()) if (v.day === day && !v.deleted) people += v.names.length;
+      return { day, people };
+    });
   },
 };

@@ -1,11 +1,12 @@
 "use client";
 
-import { Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { ChevronDown, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { SafeImage } from "@/components/SafeImage";
 import { StatusDot } from "@/components/StatusDot";
 import { Toast, type ToastMessage } from "@/components/Toast";
 import { useTodayVisits } from "@/hooks/useTodayVisits";
+import { IPAD_RECENT_MAX, isRecent, RECENT_WINDOW_MIN } from "@/lib/config";
 import { fetchJson, handleAuthFailure } from "@/lib/fetchJson";
 import { cleanNames, GROUP_MAX, joinNames, NAME_MAX } from "@/lib/names";
 import type { Visit } from "@/lib/store/types";
@@ -21,7 +22,8 @@ interface Row {
 }
 
 export default function EntryPage() {
-  const { visits, currentId, live, refresh } = useTodayVisits();
+  const { visits, currentId, now, live, refresh } = useTodayVisits();
+  const [earlierOpen, setEarlierOpen] = useState(false);
   const nextId = useRef(1);
   const newRow = (): Row => ({ id: nextId.current++, value: "" });
   const [rows, setRows] = useState<Row[]>([{ id: 0, value: "" }]);
@@ -112,7 +114,29 @@ export default function EntryPage() {
     else if (!handleAuthFailure(res.status)) showToast("error", SEND_ERROR);
   }
 
-  const people = visits?.reduce((sum, v) => sum + v.names.length, 0) ?? 0;
+  const countPeople = (vs: Visit[]) => vs.reduce((sum, v) => sum + v.names.length, 0);
+  const people = countPeople(visits ?? []);
+
+  // Groups shown in the last RECENT_WINDOW_MIN minutes (newest first, max 8)
+  // stay in the list; everything else folds into "Earlier today".
+  const byShown = [...(visits ?? [])].sort((a, b) => b.shownAt.localeCompare(a.shownAt));
+  const recentVisits = byShown
+    .filter((v) => now !== null && isRecent(v.shownAt, now))
+    .slice(0, IPAD_RECENT_MAX);
+  const recentIds = new Set(recentVisits.map((v) => v.id));
+  const earlierVisits = byShown.filter((v) => !recentIds.has(v.id));
+  const earlierPeople = countPeople(earlierVisits);
+
+  const rowFor = (v: Visit, recent: boolean) => (
+    <VisitRow
+      key={v.id}
+      visit={v}
+      // An older group is no longer on the TV in any useful sense: offer Show again.
+      onScreen={recent && v.id === currentId}
+      onShowAgain={() => showAgain(v)}
+      onRemove={() => remove(v)}
+    />
+  );
 
   return (
     <main className="min-h-dvh bg-snow">
@@ -211,17 +235,43 @@ export default function EntryPage() {
           ) : visits.length === 0 ? (
             <p className="rounded-[24px] border-2 border-line px-5 py-6 text-center text-muted">No names yet today.</p>
           ) : (
-            <ul className="divide-y-2 divide-line overflow-hidden rounded-[24px] border-2 border-line">
-              {visits.map((v) => (
-                <VisitRow
-                  key={v.id}
-                  visit={v}
-                  onScreen={v.id === currentId}
-                  onShowAgain={() => showAgain(v)}
-                  onRemove={() => remove(v)}
-                />
-              ))}
-            </ul>
+            <div className="flex flex-col gap-3">
+              {recentVisits.length > 0 ? (
+                <ul className="divide-y-2 divide-line overflow-hidden rounded-[24px] border-2 border-line">
+                  {recentVisits.map((v) => rowFor(v, true))}
+                </ul>
+              ) : (
+                <p className="rounded-[24px] border-2 border-line px-5 py-6 text-center text-muted">
+                  No names in the last {RECENT_WINDOW_MIN} minutes.
+                </p>
+              )}
+
+              {earlierVisits.length > 0 && (
+                <div className="overflow-hidden rounded-[24px] border-2 border-line">
+                  <button
+                    type="button"
+                    aria-expanded={earlierOpen}
+                    aria-controls="earlier-today"
+                    onClick={() => setEarlierOpen((o) => !o)}
+                    className="flex h-14 w-full items-center justify-between px-5 font-medium text-ink"
+                  >
+                    <span>
+                      Earlier today: {earlierPeople} {earlierPeople === 1 ? "name" : "names"}
+                    </span>
+                    <ChevronDown
+                      size={20}
+                      strokeWidth={2}
+                      className={`text-muted transition-transform ${earlierOpen ? "rotate-180" : ""}`}
+                    />
+                  </button>
+                  {earlierOpen && (
+                    <ul id="earlier-today" className="divide-y-2 divide-line border-t-2 border-line">
+                      {earlierVisits.map((v) => rowFor(v, false))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
           )}
         </section>
       </div>

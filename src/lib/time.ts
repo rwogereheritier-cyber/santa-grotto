@@ -25,3 +25,11 @@ export function msUntilNextDubai5am(now: Date = new Date()): number {
   if (target.getTime() <= now.getTime()) target.setUTCDate(target.getUTCDate() + 1);
   return target.getTime() - now.getTime();
 }
+
+/** The `count` Dubai days before `today` ('YYYY-MM-DD'), newest first. */
+export function daysBefore(today: string, count: number): string[] {
+  const base = Date.parse(`${today}T00:00:00Z`);
+  return Array.from({ length: count }, (_, i) =>
+    new Date(base - (i + 1) * 86_400_000).toISOString().slice(0, 10),
+  );
+}

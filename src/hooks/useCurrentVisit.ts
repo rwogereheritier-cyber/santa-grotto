@@ -18,7 +18,7 @@ export interface NiceListRow {
 export interface TvData {
   current: CurrentVisit | null;
   todayCount: number; // people today
-  recent: NiceListRow[]; // up to 6 people
+  recent: NiceListRow[]; // up to 6 people shown in the last RECENT_WINDOW_MIN minutes
 }
 
 interface CurrentResponse extends TvData {

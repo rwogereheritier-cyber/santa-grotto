@@ -26,3 +26,10 @@ create table if not exists public.visits (
 
 create index if not exists visits_day_shown_idx
   on public.visits (day, shown_at desc) where deleted = false;
+
+-- One total per Dubai day, written by /api/cron/cleanup before it deletes
+-- that day's visits (db/migrations/003_retention.sql).
+create table if not exists public.daily_stats (
+  day date primary key,
+  people_count int not null check (people_count >= 0)
+);

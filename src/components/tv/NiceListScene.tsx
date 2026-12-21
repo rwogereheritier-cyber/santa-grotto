@@ -11,7 +11,8 @@ interface Props {
 }
 
 export function NiceListScene({ rows, todayCount, arrival }: Props) {
-  const more = Math.max(0, todayCount - rows.length);
+  // Only alongside names: under "Santa is getting ready…" it would read oddly.
+  const more = rows.length > 0 ? Math.max(0, todayCount - rows.length) : 0;
 
   return (
     <div className="absolute inset-0">

@@ -22,6 +22,17 @@ export interface Visit {
   deleted: boolean;
 }
 
+export interface DailyTotal {
+  day: string; // 'YYYY-MM-DD' in Asia/Dubai
+  people: number;
+}
+
+export interface CleanupResult {
+  daysSaved: number; // days written to daily_stats
+  visitsDeleted: number; // visit rows from before today
+  devicesDeleted: number; // pending/rejected requests older than 24 h
+}
+
 export interface Store {
   // visits
   addVisit(names: string[]): Promise<Visit>; // names already cleaned
@@ -37,6 +48,11 @@ export interface Store {
   approveDevice(id: string, role: DeviceRole, label: string): Promise<void>;
   rejectOrRemoveDevice(id: string): Promise<void>;
   touchDevice(id: string): Promise<void>;
+  // retention
+  /** Save each earlier day's total, then delete those visits and stale devices. */
+  runCleanup(): Promise<CleanupResult>;
+  /** People per day for the `days` days before today, newest first (0 if none). */
+  listDailyTotals(days: number): Promise<DailyTotal[]>;
 }
 
 /** Thrown by a store when an id does not exist (API turns it into a 404). */

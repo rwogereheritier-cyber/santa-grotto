@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { StatusDot } from "@/components/StatusDot";
 import { fetchJson } from "@/lib/fetchJson";
 import { joinNames } from "@/lib/names";
-import type { Device, DeviceRole, Visit } from "@/lib/store/types";
+import type { DailyTotal, Device, DeviceRole, Visit } from "@/lib/store/types";
 
 type PublicDevice = Omit<Device, "tokenHash">;
 
@@ -27,6 +27,14 @@ export function AdminDashboard() {
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [live, setLive] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
+  const [history, setHistory] = useState<DailyTotal[] | null>(null);
+
+  // Past days only change overnight: load them once.
+  useEffect(() => {
+    fetchJson<{ days: DailyTotal[] }>("/api/admin/history").then((res) => {
+      if (res.ok) setHistory(res.data.days);
+    });
+  }, []);
 
   const load = useCallback(async () => {
     const [d, t] = await Promise.all([
@@ -177,9 +185,34 @@ export function AdminDashboard() {
             ))
           )}
         </Section>
+
+        <Section title="Last 7 days" count={0}>
+          {history === null ? (
+            <Empty>Loading…</Empty>
+          ) : (
+            history.map((d) => (
+              <div key={d.day} className="flex items-center justify-between px-5 py-3">
+                <span className="text-ink">{formatDay(d.day)}</span>
+                <span className="tabular-nums text-muted">
+                  {d.people} {d.people === 1 ? "name" : "names"}
+                </span>
+              </div>
+            ))
+          )}
+        </Section>
       </div>
     </main>
   );
+}
+
+/** '2026-12-20' → 'Sun 20 Dec'. The date is already a Dubai day. */
+function formatDay(day: string): string {
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", {
+    timeZone: "UTC",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
 }
 
 function PendingRow({

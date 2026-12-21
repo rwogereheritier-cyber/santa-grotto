@@ -2,7 +2,7 @@ import "server-only";
 import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 import { generateDeviceSecret, generatePairingCode, hashSecret } from "@/lib/pairing";
 import { legacyName } from "@/lib/names";
-import { dubaiDay } from "@/lib/time";
+import { daysBefore, dubaiDay } from "@/lib/time";
 import { NotFoundError, type Device, type DeviceRole, type Store, type Visit } from "./types";
 
 // Phase B store: Neon Postgres over HTTP (one request per query, no pool to
@@ -170,5 +170,55 @@ export const neonStore: Store = {
   async touchDevice(id) {
     if (!isUuid(id)) return;
     await sql().query(`update devices set last_seen_at = now() where id = $1`, [id]);
+  },
+
+  async runCleanup() {
+    // One statement, so it is all-or-nothing: the totals are saved in the
+    // same transaction that deletes the rows they came from. Every CTE sees
+    // the table as it was before the statement, so `totals` still reads the
+    // rows `old_visits` deletes. Re-running is safe: a saved day has no rows
+    // left, and a day still holding rows gets its full total rewritten.
+    const rows = await sql().query(
+      `with totals as (
+         insert into daily_stats (day, people_count)
+         select day, sum(cardinality(names))::int from visits
+         where day < $1::date and not deleted
+         group by day
+         on conflict (day) do update set people_count = excluded.people_count
+         returning 1
+       ),
+       old_visits as (delete from visits where day < $1::date returning 1),
+       old_devices as (
+         delete from devices
+         where status in ('pending', 'rejected') and created_at < now() - interval '24 hours'
+         returning 1
+       )
+       select (select count(*) from totals)::int as days_saved,
+              (select count(*) from old_visits)::int as visits_deleted,
+              (select count(*) from old_devices)::int as devices_deleted`,
+      [dubaiDay()],
+    );
+    const r = rows[0];
+    return {
+      daysSaved: r.days_saved as number,
+      visitsDeleted: r.visits_deleted as number,
+      devicesDeleted: r.devices_deleted as number,
+    };
+  },
+
+  async listDailyTotals(count) {
+    const today = dubaiDay();
+    const days = daysBefore(today, count);
+    // Saved totals, plus any earlier day the nightly cleanup hasn't reached yet.
+    const rows = await sql().query(
+      `select day::text as day, sum(n)::int as people from (
+         select day, people_count as n from daily_stats where day >= $1::date and day < $2::date
+         union all
+         select day, cardinality(names) from visits where day >= $1::date and day < $2::date and not deleted
+       ) t group by day`,
+      [days[days.length - 1], today],
+    );
+    const byDay = new Map(rows.map((r) => [r.day as string, r.people as number]));
+    return days.map((day) => ({ day, people: byDay.get(day) ?? 0 }));
   },
 };
